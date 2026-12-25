@@ -13,6 +13,7 @@ from datetime import date, datetime, time, timedelta
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 LOOKBACK = 24 * 3600  # after downtime, doses this old are still reported
 MAX_POSTPONE = 2 * 3600  # "Later" can delay the family alert at most this long
+FREE_WINDOW = 24 * 3600 - 600  # WhatsApp allows normal messages for 24 hours; keep a safe margin
 RETRY = 60  # wait this long after a failed send
 BOT_SILENT = 3 * 60  # no sign of life for this long means something is wrong
 
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS outbox (
 CREATE TABLE IF NOT EXISTS sent (
     wamid TEXT PRIMARY KEY, phone TEXT, dose_id INTEGER, status TEXT NOT NULL,
     error TEXT, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS contacts (phone TEXT PRIMARY KEY, last_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS received (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS health (what TEXT PRIMARY KEY, at INTEGER NOT NULL, note TEXT);
 """
@@ -129,7 +131,8 @@ def parse_phone(text, country_code):
         digits = country_code + digits[1:]
     elif not digits.startswith(country_code):
         raise ValueError(f"Please include the country code, like +{country_code} 300 1234567")
-    if not 10 <= len(digits) <= 15 or digits.startswith("0"):
+    wrong_length = digits.startswith("92") and len(digits) != 12  # Pakistan: 92 and 10 more digits
+    if wrong_length or not 10 <= len(digits) <= 15 or digits.startswith("0"):
         raise ValueError(f"That number doesn't look complete. Example: +{country_code} 300 1234567")
     return digits
 
@@ -216,6 +219,7 @@ class Store:
                 self.db.execute("UPDATE doses SET status='cancelled' WHERE status='pending'")
             if not self._one("SELECT 1 FROM people WHERE phone=?", phone):
                 self.db.execute("DELETE FROM outbox WHERE phone=?", (phone,))
+                self.db.execute("DELETE FROM contacts WHERE phone=?", (phone,))
         return bool(gone)
 
     # medicines
@@ -371,6 +375,9 @@ class Store:
             if not phone and original:
                 phone = original["phone"]
             roles = {row["role"] for row in self._all("SELECT role FROM people WHERE phone=?", phone)}
+            if roles:
+                self.db.execute("INSERT INTO contacts VALUES (?,?) ON CONFLICT(phone) DO UPDATE SET "
+                                "last_at=MAX(last_at, excluded.last_at)", (phone, min(at, now)))
             tap = re.fullmatch(r"(taken|later|skip):(\d{1,15})", payload or "")
             action, dose_id = (tap[1], int(tap[2])) if tap else (None, None)
             if not tap and original and original["dose_id"] and (payload or "").lower() in ("taken", "later", "skip"):
@@ -505,6 +512,11 @@ class Store:
     def _alert_family(self, dose, status, now):
         self._notify_family("medicine_alert", [self._parent_name(), f"{dose['name']} ({dose['dose']})",
                                                self.when(dose["due_at"]), status], now)
+
+    def can_chat(self, phone, now):
+        """Did this person write or tap recently enough to get a normal, free message?"""
+        row = self._one("SELECT last_at FROM contacts WHERE phone=?", phone)
+        return bool(row) and now - row["last_at"] < FREE_WINDOW
 
     def outbox(self, now=None):
         """All waiting messages, or only those due for a try."""

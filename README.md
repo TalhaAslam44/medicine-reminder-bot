@@ -6,12 +6,14 @@ A WhatsApp bot that reminds a parent to take their medicine and alerts the famil
 
 *The dashboard with sample data.*
 
-> **Status: in testing.** It isn't a medical device. Don't use it as the only safeguard for a critical medicine.
+> **A learning project.** It isn't a medical device. Don't use it as the only safeguard for a critical medicine.
 
 ## Features
 
 - **WhatsApp reminders** with three buttons: Taken, Later and Skip
 - **Family alerts** when a dose is missed or skipped, and an update if it is confirmed late
+- **Free messages first:** uses normal WhatsApp messages when the person was in touch in the last 24 hours, and
+  approved templates otherwise
 - **Private dashboard** for medicines, people, today's doses and the last 7 days
 - **Survives restarts and lost internet:** reminders and alerts are saved and retried
 - **Shows its own problems:** bot stopped, token expired, messages undelivered or button taps not arriving
@@ -100,7 +102,8 @@ This submits the wording and links the WhatsApp account to your app:
 .\.venv\Scripts\python setup_templates.py
 ```
 
-Run it again later to see the status. Reminders can be sent once all three templates say `APPROVED`.
+Run it again later to see the status. Until all three templates say `APPROVED`, the bot can only message people who
+wrote to it or tapped a button in the last 24 hours. To try it straight away, send "Hi" to the test number first.
 
 ### 5. Start the bot and the dashboard
 

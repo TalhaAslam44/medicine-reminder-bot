@@ -187,7 +187,7 @@ class Rules(Base, unittest.TestCase):
     def test_phone_numbers(self):
         for good in ("0300 0000100", "+92 300 0000100", "0092-300-0000100", "923000000100"):
             self.assertEqual(core.parse_phone(good, "92"), FAMILY)
-        for bad in ("3000000100", "0300", "abc", "", "+92 300 0000100 x"):
+        for bad in ("3000000100", "0300", "abc", "", "+92 300 0000100 x", "+92 300 000010", "0300 00001000"):
             with self.assertRaises(ValueError, msg=bad):
                 core.parse_phone(bad, "92")
 
@@ -380,6 +380,24 @@ class Conversation(Base, unittest.TestCase):
         self.event(messages=[{"id": "r", "from": PARENT, "timestamp": str(EIGHT), "type": "interactive",
                               "interactive": {"type": "button_reply", "button_reply": button}}])
         self.assertEqual(self.store.dose(1)["status"], "taken")
+
+    def test_free_messages_only_within_24_hours(self):
+        self.add()
+        self.moment = EIGHT - 60 * MIN
+        for phone in (PARENT, FAMILY):
+            self.event(messages=[{"id": phone, "from": phone, "timestamp": str(self.moment), "type": "text"}])
+        self.tick(self.moment)
+        self.tick(EIGHT)
+        reminder = self.sent(PARENT)[-1]["interactive"]
+        self.assertIn("Hello Dad, it is time", reminder["body"]["text"])
+        self.assertIn("Medicine: Tablet\nDose: 1 pill\nDue at: 8:00 AM, Mon 28 Dec", reminder["body"]["text"])
+        self.assertEqual([b["reply"] for b in reminder["action"]["buttons"]], [
+            {"id": "taken:1", "title": "Taken"}, {"id": "later:1", "title": "Later"}, {"id": "skip:1", "title": "Skip"}])
+        self.tick(EIGHT + 45 * MIN)
+        self.assertIn("Medicine alert for Dad", self.sent(FAMILY)[-1]["text"]["body"])
+        self.tick(EIGHT + 24 * 60 * MIN)  # 25 hours after they last wrote
+        self.assertEqual(self.sent(PARENT)[-1]["type"], "template")
+        self.assertFalse(self.store.can_chat(STRANGER, EIGHT))
 
     def test_repeated_event_counts_once(self):
         self.add()

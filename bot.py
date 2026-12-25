@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 import config
-from whatsapp import WhatsApp, WhatsAppError
+from whatsapp import TEMPLATES, WhatsApp, WhatsAppError, fill
 
 log = logging.getLogger("medicine-bot")
 TICK_SECONDS = 15
@@ -35,14 +35,21 @@ def problem_seen(store, problem):
     store.seen("problem", now(), str(problem)[:300])
 
 
+def send_notice(store, api, phone, name, params, payloads=()):
+    """Send as a normal, free message if WhatsApp allows it now, otherwise as an approved template."""
+    if store.can_chat(phone, now()):
+        return api.send_text(phone, fill(name, params), list(zip(payloads, TEMPLATES[name]["buttons"])))
+    return api.send_template(phone, name, params, payloads)
+
+
 def send_reminders(store, api):
     for dose in store.tick(now()):
         parent, fresh = store.parent(), store.dose(dose["id"])
         if not parent or fresh["status"] != "pending" or fresh["next_at"] > now():
             continue  # answered or postponed while we were sending another message
         try:
-            wamid = api.send_template(
-                parent["phone"], "medicine_reminder",
+            wamid = send_notice(
+                store, api, parent["phone"], "medicine_reminder",
                 [parent["name"], fresh["name"], fresh["dose"], store.when(fresh["due_at"])],
                 [f"{action}:{fresh['id']}" for action in ("taken", "later", "skip")])
         except WhatsAppError as problem:
@@ -57,9 +64,10 @@ def send_outbox(store, api):
         content = json.loads(item["content"])
         try:
             if "template" in content:
-                wamid = api.send_template(item["phone"], content["template"], content["params"])
+                wamid = send_notice(store, api, item["phone"], content["template"], content["params"])
             else:
-                wamid = api.send_text(item["phone"], content["text"], content["taken"])
+                taken = content["taken"]
+                wamid = api.send_text(item["phone"], content["text"], [(f"taken:{taken}", "Taken")] if taken else ())
         except WhatsAppError as problem:
             problem_seen(store, problem)
             # Family alerts are kept: the cause may be fixable, such as an expired token.

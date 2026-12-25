@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 
@@ -26,6 +27,11 @@ TEMPLATES = {
         "example": ["Ahmed", "Vitamin D (1 tablet)", "8:00 AM, Mon 28 Dec", "9:10 AM, Mon 28 Dec"],
         "buttons": []},
 }
+
+
+def fill(name, params):
+    """The text of a template with its {{1}}, {{2}}... filled in."""
+    return re.sub(r"\{\{(\d+)\}\}", lambda match: params[int(match[1]) - 1], TEMPLATES[name]["text"])
 
 
 class WhatsAppError(Exception):
@@ -72,13 +78,13 @@ class WhatsApp:
         return self._send(phone, {"type": "template", "template": {
             "name": name, "language": {"code": LANGUAGE}, "components": parts}})
 
-    def send_text(self, phone, text, taken=None):
-        """Only allowed as an answer, within 24 hours of the person's last message."""
-        if taken is None:
+    def send_text(self, phone, text, buttons=()):
+        """Only allowed within 24 hours of the person's last message. Buttons are (id, title) pairs."""
+        if not buttons:
             return self._send(phone, {"type": "text", "text": {"body": text}})
         return self._send(phone, {"type": "interactive", "interactive": {
             "type": "button", "body": {"text": text},
-            "action": {"buttons": [{"type": "reply", "reply": {"id": f"taken:{taken}", "title": "Taken"}}]}}})
+            "action": {"buttons": [{"type": "reply", "reply": {"id": key, "title": title}} for key, title in buttons]}}})
 
     def check(self):
         self.call(f"{self.number}?fields=id")
