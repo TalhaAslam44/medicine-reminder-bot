@@ -1,5 +1,7 @@
 """Submits the message wording to WhatsApp for approval, or shows its status.
 
+Also links the WhatsApp account to your app, so that button taps reach the bot.
+
 Run once after filling in .env, then again later to see whether it is approved.
 """
 
@@ -36,7 +38,10 @@ def main():
     if not token or not account:
         sys.exit("Fill in WHATSAPP_TOKEN and WHATSAPP_ACCOUNT_ID in .env first (see README.md).")
     try:
-        for name, status in run(WhatsApp(token, ""), account).items():
+        api = WhatsApp(token, "")
+        api.call(f"{account}/subscribed_apps", {})
+        print("WhatsApp account linked to your app.")
+        for name, status in run(api, account).items():
             print(f"{name}: {status}")
     except WhatsAppError as problem:
         sys.exit(f"WhatsApp refused: {problem}")

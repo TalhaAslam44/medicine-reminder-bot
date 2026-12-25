@@ -48,6 +48,7 @@ flowchart LR
 | `dashboard.py`, `dashboard.html` | The family dashboard |
 | `setup_templates.py` | Submits the message wording to Meta for approval |
 | `config.py` | Reads the settings from `.env` |
+| `PRIVACY.md` | Privacy policy for this bot |
 | `test_bot.py` | Automated tests with a simulated WhatsApp |
 
 ## Set up
@@ -93,6 +94,8 @@ Copy-Item .env.example .env
 
 ### 4. Get the message wording approved
 
+This submits the wording and links the WhatsApp account to your app:
+
 ```powershell
 .\.venv\Scripts\python setup_templates.py
 ```
@@ -125,6 +128,9 @@ cloudflared tunnel --url http://127.0.0.1:8080
 In the WhatsApp settings of your Meta app, set the webhook to `https://YOUR-ADDRESS/webhook`, enter your
 `VERIFY_TOKEN` and subscribe to **messages**. The free address changes each time the tunnel restarts.
 
+Meta delivers real button taps only after the app is **published**, which needs a public privacy policy address. This
+project's is [PRIVACY.md](PRIVACY.md); write your own if you run your own copy.
+
 **Forward only port 8080.** The dashboard (port 8765) has no password and must stay private.
 
 ## Security and privacy
@@ -146,7 +152,7 @@ In the WhatsApp settings of your Meta app, set the webhook to `https://YOUR-ADDR
 
 The red box at the top of the dashboard shows WhatsApp's latest error. Common causes are an expired token, a
 template that isn't approved yet, or a phone missing from the test number's list. If button taps don't arrive, check
-the webhook address and whether the Meta app needs to be published.
+the webhook address and that the Meta app is published.
 
 ## Tests
 
