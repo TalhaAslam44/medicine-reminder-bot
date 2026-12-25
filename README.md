@@ -8,6 +8,9 @@ A WhatsApp bot that reminds a parent to take their medicine and alerts the famil
 
 > **A learning project.** It isn't a medical device. Don't use it as the only safeguard for a critical medicine.
 
+**Built with:** Python, SQLite, plain HTML, CSS and JavaScript, the WhatsApp Cloud API and Cloudflare Tunnel, using
+only free resources.
+
 ## Features
 
 - **WhatsApp reminders** with three buttons: Taken, Later and Skip
@@ -153,12 +156,28 @@ project's is [PRIVACY.md](PRIVACY.md); write your own if you run your own copy.
 
 ## Troubleshooting
 
-The red box at the top of the dashboard shows WhatsApp's latest error. Common causes are an expired token, a
-template that isn't approved yet, or a phone missing from the test number's list. If button taps don't arrive, check
-the webhook address and that the Meta app is published.
+The red box at the top of the dashboard shows WhatsApp's latest error.
+
+| Problem | What to check |
+|---|---|
+| Meta can't validate the callback URL or verify token | Paste `VERIFY_TOKEN`, not `WHATSAPP_TOKEN`, and check that the bot and tunnel are running |
+| "Recipient phone number not in allowed list" | Add the phone under **To** on Meta's "Try it out" page. Adding it in the dashboard isn't enough |
+| Messages go out, but button taps don't arrive | Run `setup_templates.py` to link the account, subscribe to **messages** and publish the Meta app |
+| It worked earlier, but now sending fails | The access token has probably expired. Generate a new one, save it in `.env` and restart the bot |
+| No reminder although the bot is running | Check the medicine's time in the dashboard. Send "Hi" to the test number if the templates aren't approved yet |
+
+## What I learned
+
+- **Choose a platform people can reach.** The first version used Telegram, which needed a VPN on my network.
+- **"Sent" is not "delivered".** WhatsApp reports each step separately, so the bot keeps track of both.
+- **Plan for failure.** Lost internet, restarts, double taps and expired tokens each need their own handling.
+- **Integration takes patience.** Webhooks, permissions, publishing and message approval all have to be right before
+  one button tap arrives.
 
 ## Tests
 
 ```powershell
 .\.venv\Scripts\python -m unittest
 ```
+
+The tests use a simulated WhatsApp server and a fake clock, so they need no account and send no real messages.
